@@ -115,3 +115,14 @@ pytest -s
 - **`database/db.py` is currently empty** — do not assume helpers exist until the step that implements them
 - **FK enforcement is manual** — SQLite foreign keys are off by default; `get_db()` must run `PRAGMA foreign_keys = ON` on every connection
 - The app runs on **port 5001**, not the Flask default 5000 — don't change this
+
+---
+
+## Implementation status
+
+- Database foundation: implemented with SQLite foreign-key enforcement, paise-based expense amounts, default categories, budgets, recurring expenses, and migration support.
+- Authentication: implemented with Werkzeug password hashing, Flask sessions, login-required guards, logout flash messaging, and CSRF checks.
+- Dashboard: implemented with monthly and category summaries, filters, sorting, pagination, and vanilla-JS charts.
+- Expense CRUD: implemented with add, edit, ownership checks, and confirmation-page POST deletion.
+- Interactions: implemented quick-add, inline edit navigation, CSV export, dark/light theme, keyboard shortcuts, live filtering controls, and recurring/budget pages.
+- Security: parameterized SQL, Jinja escaping, HttpOnly/SameSite session cookies, custom 403/404 handlers, and handwritten CSRF tokens.

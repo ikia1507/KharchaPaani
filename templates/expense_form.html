@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Edit expense" if mode == "edit" else "Add expense" }} — KharchaPaani{% endblock %}
+
+{% block content %}
+<section class="form-page">
+    <div class="form-card">
+        <a href="{{ url_for('profile') }}" class="text-link">&larr; Back to dashboard</a>
+        <h1>{{ "Edit expense" if mode == "edit" else "Add expense" }}</h1>
+        {% if error %}<div class="auth-error">{{ error }}</div>{% endif %}
+        <form method="POST" action="{{ url_for('edit_expense', id=expense.id) if mode == 'edit' else url_for('add_expense') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="amount">Amount (₹)</label>
+                    <input class="form-input" id="amount" name="amount" type="number" min="0.01" step="0.01"
+                           value="{{ (expense.amount / 100) if mode == 'edit' else (expense.amount or '') }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="category_id">Category</label>
+                    <select class="form-input" id="category_id" name="category_id" required>
+                        <option value="">Select category</option>
+                        {% for category in categories %}
+                        <option value="{{ category.id }}" {% if expense.category_id == category.id or (expense.category_name == category.name) %}selected{% endif %}>{{ category.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="expense_date">Date</label>
+                    <input class="form-input" id="expense_date" name="expense_date" type="date" value="{{ expense.expense_date }}" required>
+                </div>
+                <div class="form-group full-span">
+                    <label for="description">Description</label>
+                    <input class="form-input" id="description" name="description" type="text" value="{{ expense.description or '' }}" maxlength="200">
+                </div>
+            </div>
+            <button type="submit" class="btn-primary">{{ "Save changes" if mode == "edit" else "Add expense" }}</button>
+        </form>
+    </div>
+</section>
+{% endblock %}

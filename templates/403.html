@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}Forbidden — KharchaPaani{% endblock %}
+{% block content %}
+<section class="form-page"><div class="form-card confirm-card"><h1>403</h1><p>The request could not be verified.</p><a class="btn-primary" href="{{ url_for('profile') if session.user_id else url_for('landing') }}">Continue</a></div></section>
+{% endblock %}

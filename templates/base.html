@@ -9,6 +9,15 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <script>
+        (function () {
+            if (localStorage.getItem("kharchapaani-theme") === "dark") {
+                document.documentElement.dataset.theme = "dark";
+            }
+        })();
+    </script>
     {% block head %}{% endblock %}
 </head>
 <body>
@@ -21,8 +30,13 @@
             </a>
             <div class="nav-links">
                 {% if session.user_id %}
+                <a href="{{ url_for('profile') }}">Dashboard</a>
+                <a href="{{ url_for('budgets') }}">Budgets</a>
+                <a href="{{ url_for('recurring') }}">Recurring</a>
+                <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle theme">◐</button>
                 <a href="{{ url_for('logout') }}" class="nav-cta">Sign out</a>
                 {% else %}
+                <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle theme">◐</button>
                 <a href="{{ url_for('login') }}">Sign in</a>
                 <a href="{{ url_for('register') }}" class="nav-cta">Get started</a>
                 {% endif %}
@@ -31,6 +45,15 @@
     </nav>
 
     <main class="main-content">
+        {% with messages = get_flashed_messages() %}
+        {% if messages %}
+        <div class="flash-stack" role="status" aria-live="polite">
+            {% for message in messages %}
+            <div class="flash-message">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
         {% block content %}{% endblock %}
     </main>
 

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — KharchaPaani{% endblock %}
+
+{% block content %}
+<section class="dashboard">
+    <div class="dashboard-header">
+        <div>
+            <p class="eyebrow">Welcome back</p>
+            <h1>{{ user.name }}</h1>
+        </div>
+        <div class="header-actions">
+            <a class="btn-ghost" href="{{ url_for('export_expenses') }}">Download CSV</a>
+            <button type="button" class="btn-primary" id="openQuickAdd">+ Add expense</button>
+        </div>
+    </div>
+
+    <div class="summary-grid">
+        <article class="summary-card">
+            <span>This month</span>
+            <strong>₹{{ "{:,.2f}".format(stats.current / 100) }}</strong>
+            {% if stats.change is not none %}
+            <small class="{{ 'negative' if stats.change > 0 else 'positive' }}">{{ stats.change }}% vs last month</small>
+            {% endif %}
+        </article>
+        <article class="summary-card">
+            <span>Last month</span>
+            <strong>₹{{ "{:,.2f}".format(stats.previous / 100) }}</strong>
+        </article>
+        <article class="summary-card">
+            <span>Top category</span>
+            <strong>{{ stats.top_category }}</strong>
+        </article>
+        <article class="summary-card">
+            <span>Average daily</span>
+            <strong>₹{{ "{:,.2f}".format(stats.average_daily / 100) }}</strong>
+        </article>
+    </div>
+
+    <div class="insights-grid">
+        <article class="panel">
+            <h2>Spending by category</h2>
+            <canvas id="categoryChart" height="220" aria-label="Category spending chart"></canvas>
+        </article>
+        <article class="panel">
+            <h2>Monthly trend</h2>
+            <canvas id="monthChart" height="220" aria-label="Monthly spending chart"></canvas>
+        </article>
+    </div>
+
+    <div class="filters-panel">
+        <form method="GET" action="{{ url_for('profile') }}" class="filters-form">
+            <input type="search" name="search" value="{{ filters.search }}" placeholder="Search descriptions" aria-label="Search descriptions">
+            <select name="category_id" aria-label="Category">
+                <option value="">All categories</option>
+                {% for category in categories %}
+                <option value="{{ category.id }}" {% if filters.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>
+                {% endfor %}
+            </select>
+            <input type="date" name="date_from" value="{{ filters.date_from }}" aria-label="From date">
+            <input type="date" name="date_to" value="{{ filters.date_to }}" aria-label="To date">
+            <input type="number" name="min_amount" value="{{ filters.min_amount }}" min="0" step="0.01" placeholder="Min ₹" aria-label="Minimum amount">
+            <input type="number" name="max_amount" value="{{ filters.max_amount }}" min="0" step="0.01" placeholder="Max ₹" aria-label="Maximum amount">
+            <select name="sort" aria-label="Sort">
+                <option value="date_desc" {% if filters.sort == "date_desc" %}selected{% endif %}>Newest first</option>
+                <option value="date_asc" {% if filters.sort == "date_asc" %}selected{% endif %}>Oldest first</option>
+                <option value="amount_desc" {% if filters.sort == "amount_desc" %}selected{% endif %}>Highest amount</option>
+                <option value="amount_asc" {% if filters.sort == "amount_asc" %}selected{% endif %}>Lowest amount</option>
+            </select>
+            <button type="submit" class="btn-primary">Filter</button>
+        </form>
+    </div>
+
+    <article class="panel transactions-panel">
+        <div class="panel-heading">
+            <h2>Recent transactions</h2>
+            <a href="{{ url_for('add_expense') }}" class="text-link">View add form</a>
+        </div>
+        <div class="table-wrap">
+            <table class="expense-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Category</th>
+                        <th>Description</th>
+                        <th class="align-right">Amount</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="expenseTableBody">
+                    {% for expense in expenses %}
+                    <tr data-expense-id="{{ expense.id }}" class="expense-row">
+                        <td>{{ expense.expense_date }}</td>
+                        <td><span class="category-pill" style="--pill-color: {{ expense.category_color }}">{{ expense.category_name }}</span></td>
+                        <td>{{ expense.description or "—" }}</td>
+                        <td class="align-right">₹{{ "{:,.2f}".format(expense.amount / 100) }}</td>
+                        <td class="row-actions">
+                            <a href="{{ url_for('edit_expense', id=expense.id) }}" aria-label="Edit expense">Edit</a>
+                            <a href="{{ url_for('delete_expense', id=expense.id) }}" aria-label="Delete expense">Delete</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="empty-state">No expenses match these filters.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if pages > 1 %}
+        <div class="pagination">
+            {% for number in range(1, pages + 1) %}
+            <a class="{{ 'active' if number == page else '' }}" href="{{ url_for('profile', page=number, date_from=filters.date_from, date_to=filters.date_to, category_id=filters.category_id, search=filters.search, sort=filters.sort) }}">{{ number }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </article>
+</section>
+
+<div class="quick-add-overlay" id="quickAddOverlay" hidden>
+    <div class="quick-add-modal" role="dialog" aria-modal="true" aria-labelledby="quickAddTitle">
+        <button type="button" class="modal-close" id="closeQuickAdd" aria-label="Close">&times;</button>
+        <h2 id="quickAddTitle">Quick add expense</h2>
+        <form id="quickAddForm">
+            <input type="number" name="amount" step="0.01" min="0.01" required placeholder="Amount in ₹">
+            <select name="category_id" required>
+                <option value="">Category</option>
+                {% for category in categories %}
+                <option value="{{ category.id }}">{{ category.name }}</option>
+                {% endfor %}
+            </select>
+            <input type="date" name="expense_date" value="{{ filters.date_from or '' }}" required>
+            <input type="text" name="description" placeholder="Description">
+            <p class="form-error" id="quickAddError" role="alert"></p>
+            <button type="submit" class="btn-primary">Save expense</button>
+        </form>
+    </div>
+</div>
+
+<script id="categoryData" type="application/json">{{ category_totals | tojson }}</script>
+<script id="monthData" type="application/json">{{ monthly_totals | tojson }}</script>
+{% endblock %}
