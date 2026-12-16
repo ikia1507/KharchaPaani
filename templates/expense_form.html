@@ -26,6 +26,20 @@
                     </select>
                 </div>
                 <div class="form-group">
+                    <label for="payment_method">Payment method</label>
+                    <select class="form-input" id="payment_method" name="payment_method" required>
+                        {% if mode == "add" %}
+                        <option value="">Select payment method</option>
+                        {% endif %}
+                        <option value="cash" {% if expense.payment_method == "cash" %}selected{% endif %}>Cash</option>
+                        <option value="card" {% if expense.payment_method == "card" %}selected{% endif %}>Credit/debit card</option>
+                        <option value="online" {% if expense.payment_method == "online" %}selected{% endif %}>Online transfer</option>
+                        {% if mode == "edit" and expense.payment_method == "unspecified" %}
+                        <option value="unspecified" selected>Not recorded</option>
+                        {% endif %}
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="expense_date">Date</label>
                     <input class="form-input" id="expense_date" name="expense_date" type="date" value="{{ expense.expense_date }}" required>
                 </div>

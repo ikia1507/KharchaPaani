@@ -7,6 +7,7 @@
     <div class="form-card confirm-card">
         <h1>Delete this expense?</h1>
         <p>{{ expense.category_name }} · ₹{{ "{:,.2f}".format(expense.amount / 100) }} · {{ expense.expense_date }}</p>
+        <p>Payment method: {{ {"cash": "Cash", "card": "Credit/debit card", "online": "Online transfer", "unspecified": "Not recorded"}.get(expense.payment_method, "Not recorded") }}</p>
         <p>{{ expense.description or "No description" }}</p>
         <form method="POST" action="{{ url_for('delete_expense', id=expense.id) }}" class="confirm-actions">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

@@ -20,6 +20,8 @@ CATEGORIES = [
     ("Other", "#64748b", "dots"),
 ]
 
+PAYMENT_METHODS = ("cash", "card", "online", "unspecified")
+
 
 def get_db():
     if "db" not in g:
@@ -38,6 +40,7 @@ def close_db():
 def init_db():
     conn = get_db()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,11 +73,22 @@ def init_db():
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 category_id INTEGER NOT NULL REFERENCES categories(id),
                 amount INTEGER NOT NULL CHECK(amount > 0),
+                payment_method TEXT NOT NULL DEFAULT 'unspecified'
+                    CHECK(payment_method IN ('cash', 'card', 'online', 'unspecified')),
                 description TEXT,
                 expense_date TEXT NOT NULL,
                 created_at TEXT DEFAULT (datetime('now'))
             )
         """)
+        expense_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(expenses)").fetchall()
+        }
+        if "payment_method" not in expense_columns:
+            conn.execute("""
+                ALTER TABLE expenses ADD COLUMN payment_method TEXT NOT NULL
+                    DEFAULT 'unspecified'
+                    CHECK(payment_method IN ('cash', 'card', 'online', 'unspecified'))
+            """)
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS budgets (
@@ -130,7 +144,7 @@ def init_db():
                         """
                         INSERT INTO expenses
                         (id, user_id, category_id, amount, description, expense_date, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))
                         """,
                         (
                             row["id"],
@@ -139,7 +153,7 @@ def init_db():
                             int(round(row["amount"] * 100)),
                             row["description"],
                             row["date"],
-                            row["created_at"],
+                            row["created_at"] if "created_at" in row.keys() else None,
                         ),
                     )
             conn.execute("DROP TABLE expenses_legacy")
@@ -245,15 +259,22 @@ def get_categories(user_id=None):
     ).fetchall()
 
 
-def add_expense(user_id, category_id, amount, description, expense_date):
+def add_expense(
+    user_id,
+    category_id,
+    amount,
+    description,
+    expense_date,
+    payment_method="unspecified",
+):
     conn = get_db()
     cursor = conn.execute(
         """
         INSERT INTO expenses
-        (user_id, category_id, amount, description, expense_date)
-        VALUES (?, ?, ?, ?, ?)
+        (user_id, category_id, amount, payment_method, description, expense_date)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (user_id, category_id, amount, description, expense_date),
+        (user_id, category_id, amount, payment_method, description, expense_date),
     )
     conn.commit()
     return cursor.lastrowid
@@ -272,15 +293,32 @@ def get_expense(expense_id, user_id):
     ).fetchone()
 
 
-def update_expense(expense_id, user_id, category_id, amount, description, expense_date):
+def update_expense(
+    expense_id,
+    user_id,
+    category_id,
+    amount,
+    description,
+    expense_date,
+    payment_method="unspecified",
+):
     conn = get_db()
     cursor = conn.execute(
         """
         UPDATE expenses
-        SET category_id = ?, amount = ?, description = ?, expense_date = ?
+        SET category_id = ?, amount = ?, payment_method = ?,
+            description = ?, expense_date = ?
         WHERE id = ? AND user_id = ?
         """,
-        (category_id, amount, description, expense_date, expense_id, user_id),
+        (
+            category_id,
+            amount,
+            payment_method,
+            description,
+            expense_date,
+            expense_id,
+            user_id,
+        ),
     )
     conn.commit()
     return cursor.rowcount > 0

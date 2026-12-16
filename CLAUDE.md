@@ -19,6 +19,7 @@ spendly/
 │   ├── css/
 │   │   ├── style.css       # Global styles
 │   │   └── landing.css     # Landing-page-only styles
+│   │   └── app.css         # Dashboard and application pages
 │   └── js/
 │       └── main.js         # Vanilla JS only
 └── requirements.txt
@@ -95,24 +96,26 @@ pytest -s
 | `GET /` | Implemented — renders `landing.html` |
 | `GET /register` | Implemented — renders `register.html` |
 | `GET /login` | Implemented — renders `login.html` |
-| `GET /logout` | Stub — Step 3 |
-| `GET /profile` | Stub — Step 4 |
-| `GET /expenses/add` | Stub — Step 7 |
-| `GET /expenses/<id>/edit` | Stub — Step 8 |
-| `GET /expenses/<id>/delete` | Stub — Step 9 |
-
-**Do not implement a stub route unless the active task explicitly targets that step.**
+| `/logout` | Implemented — clears the session |
+| `/profile` | Implemented — protected dashboard |
+| `/expenses/add` | Implemented — GET form and POST create |
+| `/expenses/<id>/edit` | Implemented — ownership-checked GET and POST |
+| `/expenses/<id>/delete` | Implemented — confirmation GET and POST delete |
+| `/budgets` | Implemented — manage monthly category limits |
+| `/recurring` | Implemented — manage recurring expense suggestions |
+| `/expenses/export` | Implemented — CSV export |
 
 ---
 
 ## Warnings and things to avoid
 
-- **Never use raw string returns for stub routes** once a step is implemented — always render a template
+- **Avoid raw string error returns** — use templates or structured JSON responses
 - **Never hardcode URLs** in templates — always use `url_for()`
 - **Never put DB logic in route functions** — it belongs in `database/db.py`
 - **Never install new packages** mid-feature without flagging it — keep `requirements.txt` in sync
 - **Never use JS frameworks** — the frontend is intentionally vanilla
-- **`database/db.py` is currently empty** — do not assume helpers exist until the step that implements them
+- **All expense amounts are stored as integer paise** — convert only at UI boundaries
+- **Historical payment methods may be `unspecified`** because they cannot be inferred safely
 - **FK enforcement is manual** — SQLite foreign keys are off by default; `get_db()` must run `PRAGMA foreign_keys = ON` on every connection
 - The app runs on **port 5001**, not the Flask default 5000 — don't change this
 
@@ -120,9 +123,9 @@ pytest -s
 
 ## Implementation status
 
-- Database foundation: implemented with SQLite foreign-key enforcement, paise-based expense amounts, default categories, budgets, recurring expenses, and migration support.
+- Database foundation: implemented with SQLite foreign-key enforcement, paise-based expense amounts, default categories, budgets, recurring expenses, payment methods, and migration support.
 - Authentication: implemented with Werkzeug password hashing, Flask sessions, login-required guards, logout flash messaging, and CSRF checks.
-- Dashboard: implemented with monthly and category summaries, filters, sorting, pagination, and vanilla-JS charts.
-- Expense CRUD: implemented with add, edit, ownership checks, and confirmation-page POST deletion.
+- Dashboard: implemented with monthly and category summaries, filters, sorting, pagination, and theme-aware vanilla-JS charts.
+- Expense CRUD: implemented with add, edit, ownership checks, payment methods (cash, card, online), and confirmation-page POST deletion.
 - Interactions: implemented quick-add, inline edit navigation, CSV export, dark/light theme, keyboard shortcuts, live filtering controls, and recurring/budget pages.
 - Security: parameterized SQL, Jinja escaping, HttpOnly/SameSite session cookies, custom 403/404 handlers, and handwritten CSRF tokens.

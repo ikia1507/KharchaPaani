@@ -44,6 +44,7 @@
         </article>
         <article class="panel">
             <h2>Monthly trend</h2>
+            <p class="chart-caption">Total spending by calendar month · last 6 months</p>
             <canvas id="monthChart" height="220" aria-label="Monthly spending chart"></canvas>
         </article>
     </div>
@@ -74,7 +75,7 @@
     <article class="panel transactions-panel">
         <div class="panel-heading">
             <h2>Recent transactions</h2>
-            <a href="{{ url_for('add_expense') }}" class="text-link">View add form</a>
+            <button type="button" class="text-link text-button" id="openAddExpense">+ Add expense</button>
         </div>
         <div class="table-wrap">
             <table class="expense-table">
@@ -82,6 +83,7 @@
                     <tr>
                         <th>Date</th>
                         <th>Category</th>
+                        <th>Payment method</th>
                         <th>Description</th>
                         <th class="align-right">Amount</th>
                         <th></th>
@@ -92,15 +94,31 @@
                     <tr data-expense-id="{{ expense.id }}" class="expense-row">
                         <td>{{ expense.expense_date }}</td>
                         <td><span class="category-pill" style="--pill-color: {{ expense.category_color }}">{{ expense.category_name }}</span></td>
+                        <td>{{ {"cash": "Cash", "card": "Credit/debit card", "online": "Online transfer", "unspecified": "Not recorded"}.get(expense.payment_method, "Not recorded") }}</td>
                         <td>{{ expense.description or "—" }}</td>
                         <td class="align-right">₹{{ "{:,.2f}".format(expense.amount / 100) }}</td>
                         <td class="row-actions">
-                            <a href="{{ url_for('edit_expense', id=expense.id) }}" aria-label="Edit expense">Edit</a>
-                            <a href="{{ url_for('delete_expense', id=expense.id) }}" aria-label="Delete expense">Delete</a>
+                            <button type="button" class="row-action edit-expense"
+                                    data-id="{{ expense.id }}"
+                                    data-url="{{ url_for('edit_expense', id=expense.id) }}"
+                                    data-amount="{{ expense.amount / 100 }}"
+                                    data-category-id="{{ expense.category_id }}"
+                                    data-payment-method="{{ expense.payment_method }}"
+                                    data-expense-date="{{ expense.expense_date }}"
+                                    data-description="{{ expense.description or '' }}"
+                                    aria-label="Edit expense">Edit</button>
+                            <button type="button" class="row-action delete-expense"
+                                    data-id="{{ expense.id }}"
+                                    data-url="{{ url_for('delete_expense', id=expense.id) }}"
+                                    data-category-name="{{ expense.category_name }}"
+                                    data-amount="{{ '{:,.2f}'.format(expense.amount / 100) }}"
+                                    data-expense-date="{{ expense.expense_date }}"
+                                    data-description="{{ expense.description or 'No description' }}"
+                                    aria-label="Delete expense">Delete</button>
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="5" class="empty-state">No expenses match these filters.</td></tr>
+                    <tr><td colspan="6" class="empty-state">No expenses match these filters.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -119,7 +137,7 @@
     <div class="quick-add-modal" role="dialog" aria-modal="true" aria-labelledby="quickAddTitle">
         <button type="button" class="modal-close" id="closeQuickAdd" aria-label="Close">&times;</button>
         <h2 id="quickAddTitle">Quick add expense</h2>
-        <form id="quickAddForm">
+        <form id="quickAddForm" action="{{ url_for('add_expense') }}">
             <input type="number" name="amount" step="0.01" min="0.01" required placeholder="Amount in ₹">
             <select name="category_id" required>
                 <option value="">Category</option>
@@ -127,11 +145,62 @@
                 <option value="{{ category.id }}">{{ category.name }}</option>
                 {% endfor %}
             </select>
+            <select name="payment_method" required>
+                <option value="">Payment method</option>
+                <option value="cash">Cash</option>
+                <option value="card">Credit/debit card</option>
+                <option value="online">Online transfer</option>
+            </select>
             <input type="date" name="expense_date" value="{{ filters.date_from or '' }}" required>
             <input type="text" name="description" placeholder="Description">
             <p class="form-error" id="quickAddError" role="alert"></p>
             <button type="submit" class="btn-primary">Save expense</button>
         </form>
+    </div>
+</div>
+
+<div class="quick-add-overlay" id="editExpenseOverlay" hidden>
+    <div class="quick-add-modal" role="dialog" aria-modal="true" aria-labelledby="editExpenseTitle">
+            <button type="button" class="modal-close" id="closeEditExpense" aria-label="Close">&times;</button>
+            <h2 id="editExpenseTitle">Edit expense</h2>
+            <form id="editExpenseForm">
+                <input type="number" name="amount" step="0.01" min="0.01" required placeholder="Amount in ₹">
+                <select name="category_id" required>
+                    <option value="">Category</option>
+                    {% for category in categories %}
+                    <option value="{{ category.id }}">{{ category.name }}</option>
+                    {% endfor %}
+                </select>
+                <select name="payment_method" required>
+                    <option value="cash">Cash</option>
+                    <option value="card">Credit/debit card</option>
+                    <option value="online">Online transfer</option>
+                    <option value="unspecified">Not recorded</option>
+                </select>
+                <input type="date" name="expense_date" required>
+                <input type="text" name="description" placeholder="Description" maxlength="200">
+                <p class="form-error" id="editExpenseError" role="alert"></p>
+                <div class="modal-actions">
+                    <button type="button" class="btn-ghost" id="cancelEditExpense">Cancel</button>
+                    <button type="submit" class="btn-primary">Save changes</button>
+                </div>
+            </form>
+    </div>
+</div>
+
+<div class="quick-add-overlay" id="deleteExpenseOverlay" hidden>
+    <div class="quick-add-modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="deleteExpenseTitle">
+            <button type="button" class="modal-close" id="closeDeleteExpense" aria-label="Close">&times;</button>
+            <h2 id="deleteExpenseTitle">Delete this expense?</h2>
+            <p id="deleteExpenseSummary"></p>
+            <p id="deleteExpenseDescription" class="confirm-description"></p>
+            <form id="deleteExpenseForm">
+                <p class="form-error" id="deleteExpenseError" role="alert"></p>
+                <div class="modal-actions">
+                    <button type="button" class="btn-ghost" id="cancelDeleteExpense">Cancel</button>
+                    <button type="submit" class="danger-button">Delete expense</button>
+                </div>
+            </form>
     </div>
 </div>
 

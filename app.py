@@ -20,11 +20,11 @@ from flask import (
 )
 
 from database.db import (
-    add_expense,
+    add_expense as insert_expense,
     add_recurring_expense,
     close_db,
     create_user,
-    delete_expense,
+    delete_expense as delete_expense_record,
     get_categories,
     get_dashboard_stats,
     get_expense,
@@ -34,6 +34,7 @@ from database.db import (
     list_budgets,
     list_expenses,
     list_recurring_expenses,
+    PAYMENT_METHODS,
     seed_db,
     sum_by_category,
     sum_by_month,
@@ -89,6 +90,10 @@ def protect_post_requests():
         if request.is_json:
             submitted = request.headers.get("X-CSRF-Token")
         if not submitted or not secrets.compare_digest(submitted, get_csrf_token()):
+            if request.is_json:
+                return jsonify(
+                    error="Security token expired. Refresh the page and try again."
+                ), 403
             abort(403)
 
 
@@ -96,6 +101,8 @@ def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not session.get("user_id"):
+            if request.is_json:
+                return jsonify(error="Your session expired. Sign in again."), 401
             flash("Please sign in to continue.")
             return redirect(url_for("login"))
         return view(*args, **kwargs)
@@ -207,7 +214,7 @@ def privacy():
 
 
 # ------------------------------------------------------------------ #
-# Placeholder routes — students will implement these                  #
+# Account and application routes                                       #
 # ------------------------------------------------------------------ #
 
 @app.route("/logout")
@@ -248,15 +255,22 @@ def profile():
     )
     stats = get_dashboard_stats(user_id)
     category_totals = sum_by_category(user_id)
-    monthly_totals = sum_by_month(user_id)
+    monthly_totals = sum_by_month(user_id, months=24)
     category_chart_data = [
         {"name": row["name"], "color": row["color"], "total": row["total"]}
         for row in category_totals
     ]
-    month_chart_data = [
-        {"month": row["month"], "total": row["total"]}
-        for row in monthly_totals
-    ]
+    totals_by_month = {row["month"]: row["total"] for row in monthly_totals}
+    current_month_index = date.today().year * 12 + date.today().month - 1
+    month_chart_data = []
+    for month_offset in range(5, -1, -1):
+        month_index = current_month_index - month_offset
+        year, month_number = divmod(month_index, 12)
+        month_key = f"{year:04d}-{month_number + 1:02d}"
+        month_chart_data.append({
+            "month": month_key,
+            "total": totals_by_month.get(month_key, 0),
+        })
     budgets = list_budgets(user_id)
     recurring = list_recurring_expenses(user_id)
     pages = max(1, (total + per_page - 1) // per_page)
@@ -311,6 +325,7 @@ def add_expense():
         category_id = None
     description = str(payload.get("description", "")).strip()
     expense_date = str(payload.get("expense_date", "")).strip()
+    payment_method = str(payload.get("payment_method", "")).strip()
 
     error = None
     if amount is None:
@@ -319,6 +334,8 @@ def add_expense():
         error = "Select a valid category."
     elif not expense_date or not valid_expense_date(expense_date):
         error = "Enter a valid date."
+    elif payment_method not in PAYMENT_METHODS[:-1]:
+        error = "Select a valid payment method."
 
     if error:
         if request.is_json:
@@ -332,12 +349,13 @@ def add_expense():
                 "category_id": category_id,
                 "description": description,
                 "expense_date": expense_date,
+                "payment_method": payment_method,
             },
             error=error,
         ), 400
 
-    expense_id = add_expense(
-        user_id, category_id, amount, description, expense_date
+    expense_id = insert_expense(
+        user_id, category_id, amount, description, expense_date, payment_method
     )
     if request.is_json:
         expense = get_expense(expense_id, user_id)
@@ -345,6 +363,7 @@ def add_expense():
             id=expense["id"],
             amount=expense["amount"],
             category=expense["category_name"],
+            payment_method=expense["payment_method"],
             expense_date=expense["expense_date"],
             description=expense["description"],
         ), 201
@@ -369,13 +388,19 @@ def edit_expense(id):
             categories=categories,
         )
 
-    amount = parse_rupees(request.form.get("amount"))
+    if request.is_json:
+        payload = request.get_json(silent=True) or {}
+    else:
+        payload = request.form
+
+    amount = parse_rupees(payload.get("amount"))
     try:
-        category_id = int(request.form.get("category_id"))
+        category_id = int(payload.get("category_id"))
     except (TypeError, ValueError):
         category_id = None
-    description = request.form.get("description", "").strip()
-    expense_date = request.form.get("expense_date", "").strip()
+    description = str(payload.get("description", "")).strip()
+    expense_date = str(payload.get("expense_date", "")).strip()
+    payment_method = str(payload.get("payment_method", "")).strip()
 
     error = None
     if amount is None:
@@ -384,23 +409,38 @@ def edit_expense(id):
         error = "Select a valid category."
     elif not valid_expense_date(expense_date):
         error = "Enter a valid date."
+    elif payment_method not in PAYMENT_METHODS:
+        error = "Select a valid payment method."
 
     if error:
+        if request.is_json:
+            return jsonify(error=error), 400
         return render_template(
             "expense_form.html",
             mode="edit",
             expense={
                 "id": id,
-                "amount": request.form.get("amount"),
+                "amount": payload.get("amount"),
                 "category_id": category_id,
                 "description": description,
                 "expense_date": expense_date,
+                "payment_method": payment_method,
             },
             categories=categories,
             error=error,
         ), 400
 
-    update_expense(id, user_id, category_id, amount, description, expense_date)
+    update_expense(
+        id,
+        user_id,
+        category_id,
+        amount,
+        description,
+        expense_date,
+        payment_method,
+    )
+    if request.is_json:
+        return jsonify(success=True), 200
     flash("Expense updated.")
     return redirect(url_for("profile"))
 
@@ -414,8 +454,10 @@ def delete_expense(id):
         abort(404)
     if request.method == "GET":
         return render_template("expense_confirm_delete.html", expense=expense)
-    if delete_expense(id, user_id):
+    if delete_expense_record(id, user_id):
         flash("Expense deleted.")
+    if request.is_json:
+        return jsonify(success=True), 200
     return redirect(url_for("profile"))
 
 
@@ -442,6 +484,7 @@ def api_expenses():
                 "id": expense["id"],
                 "amount": expense["amount"],
                 "category": expense["category_name"],
+                "payment_method": expense["payment_method"],
                 "description": expense["description"] or "",
                 "expense_date": expense["expense_date"],
             }
@@ -457,12 +500,19 @@ def export_expenses():
     expenses, _ = list_expenses(user_id, limit=100000)
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Date", "Category", "Amount (INR)", "Description"])
+    writer.writerow([
+        "Date",
+        "Category",
+        "Amount (INR)",
+        "Payment Method",
+        "Description",
+    ])
     for expense in expenses:
         writer.writerow([
             expense["expense_date"],
             expense["category_name"],
             f"{expense['amount'] / 100:.2f}",
+            expense["payment_method"],
             expense["description"] or "",
         ])
     return Response(
